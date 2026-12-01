@@ -3,6 +3,8 @@ package ru.musicbox.keyboard;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardRow;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,5 +54,15 @@ public class KeyboardFactory {
         markup.setKeyboard(rows);
         markup.setResizeKeyboard(true);
         return markup;
+    }
+
+    public List<InlineKeyboardButton> inlineButtonRow(String title, String callbackData) {
+        InlineKeyboardButton button = new InlineKeyboardButton();
+        button.setText(title);
+        button.setCallbackData(callbackData);
+
+        List<InlineKeyboardButton> row = new ArrayList<>();
+        row.add(button);
+        return row;
     }
 }
