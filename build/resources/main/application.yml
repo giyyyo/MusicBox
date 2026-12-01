@@ -1,0 +1,6 @@
+telegram:
+  botName: ${TELEGRAM_BOT_NAME}
+  token: ${TELEGRAM_BOT_TOKEN}
+
+musicbrainz:
+  baseUrl: https://musicbrainz.org/ws/2
