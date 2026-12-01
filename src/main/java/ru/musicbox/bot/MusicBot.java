@@ -739,6 +739,11 @@ public class MusicBot extends TelegramLongPollingBot {
      * Обрабатывает нажатия на inline-кнопки.
      */
     private void handleCallback(CallbackQuery callback) {
+        if (callback == null || callback.getMessage() == null
+                || callback.getFrom() == null) {
+            return;
+        }
+
         String data = callback.getData();
         Long chatId = callback.getMessage().getChatId();
 
@@ -750,7 +755,6 @@ public class MusicBot extends TelegramLongPollingBot {
             if (data == null) {
                 return;
             }
-
 
             if (data.startsWith("favoriteArtist:")) {
                 toggleFavoriteArtist(
@@ -807,6 +811,9 @@ public class MusicBot extends TelegramLongPollingBot {
 
         } catch (TelegramApiException exception) {
             exception.printStackTrace();
+        } catch (NumberFormatException exception) {
+            System.err.println("Получен некорректный номер страницы альбомов: "
+                    + callback.getData());
         }
     }
 
