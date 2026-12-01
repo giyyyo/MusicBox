@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Получает обновления Telegram и отвечает пользователям.
@@ -42,6 +44,19 @@ public class MusicBot extends TelegramLongPollingBot {
 
     private final Set<Long> waitingForAlbumQuery = ConcurrentHashMap.newKeySet();
     private final Set<Long> waitingForTrackQuery = ConcurrentHashMap.newKeySet();
+    // Сохранённые результаты поиска альбомов для каждого чата.
+    private final Map<Long, List<Album>> albumSearchResults =
+            new ConcurrentHashMap<>();
+    // Имена исполнителей по их ID.
+    private final Map<String, String> artistNamesById =
+            new ConcurrentHashMap<>();
+
+    // Имена исполнителей для найденных альбомов.
+    private final Map<String, String> albumArtistNamesById =
+            new ConcurrentHashMap<>();
+
+    // Количество альбомов на одной странице.
+    private static final int ALBUMS_PER_PAGE = 10;
 
     public MusicBot(@Value("${telegram.botName}") String botName,
                     @Value("${telegram.token}") String token,
@@ -250,32 +265,112 @@ public class MusicBot extends TelegramLongPollingBot {
                 "Вот что удалось найти 🎧\nВыбери исполнителя:", markup);
     }
 
+
     private void sendAlbumResults(Long chatId, List<Album> albums) {
+        albumSearchResults.put(chatId, albums);
+        showAlbumPage(chatId, 0);
+    }
+
+    /**
+     * Показывает страницу со списком альбомов.
+     */
+    private void showAlbumPage(Long chatId, int page) {
+
+        List<Album> albums = albumSearchResults.get(chatId);
+
+        if (albums == null || albums.isEmpty()) {
+            send(chatId, "Список альбомов не найден. Попробуй выполнить поиск заново.", false);
+            return;
+        }
+
+        int totalPages = (int) Math.ceil(
+                (double) albums.size() / ALBUMS_PER_PAGE
+        );
+
+        if (page < 0 || page >= totalPages) {
+            return;
+        }
+
+        int start = page * ALBUMS_PER_PAGE;
+        int end = Math.min(start + ALBUMS_PER_PAGE, albums.size());
+
         InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
         List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
-        for (Album album : albums) {
+        for (int i = start; i < end; i++) {
+            Album album = albums.get(i);
+
             String title = album.getTitle();
+
+            String artistName = album.getArtistName();
+
+            if (artistName == null) {
+                artistName = albumArtistNamesById.get(album.getId());
+            }
+
+            if (artistName != null) {
+                title += " — " + artistName;
+            }
 
             if (album.getReleaseYear() != null) {
                 title += " (" + album.getReleaseYear() + ")";
             }
 
-            rows.add(createButtonRow(title, "album:" + album.getId()));
+            if (artistName != null) {
+                albumArtistNamesById.put(album.getId(), artistName);
+            }
+
+            rows.add(createButtonRow(
+                    title,
+                    "album:" + album.getId()
+            ));
+        }
+
+        // Кнопки переключения страниц.
+        if (totalPages > 1) {
+            List<InlineKeyboardButton> navigationRow = new ArrayList<>();
+
+            if (page > 0) {
+                InlineKeyboardButton previous = new InlineKeyboardButton();
+                previous.setText("⬅️ Назад");
+                previous.setCallbackData("albumPage:" + (page - 1));
+                navigationRow.add(previous);
+            }
+
+            if (page < totalPages - 1) {
+                InlineKeyboardButton next = new InlineKeyboardButton();
+                next.setText("Далее ➡️");
+                next.setCallbackData("albumPage:" + (page + 1));
+                navigationRow.add(next);
+            }
+
+            rows.add(navigationRow);
         }
 
         markup.setKeyboard(rows);
-        sendWithInlineKeyboard(chatId,
-                "Найденные альбомы 💿\nВыбери альбом:", markup);
+
+        String text = "Найденные альбомы 💿\n"
+                + "Страница " + (page + 1) + " из " + totalPages
+                + "\nВыбери альбом:";
+
+        sendWithInlineKeyboard(chatId, text, markup);
     }
+
+
 
     private void sendTrackResults(Long chatId, List<Track> tracks) {
         InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
         List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
         for (Track track : tracks) {
+            String title = track.getTitle();
+
+            if (track.getArtistName() != null) {
+                title += " — " + track.getArtistName();
+            }
+
             rows.add(createButtonRow(
-                    track.getTitle(),
+                    title,
                     "track:" + track.getId()
             ));
         }
@@ -285,12 +380,14 @@ public class MusicBot extends TelegramLongPollingBot {
                 "Найденные песни 🎵\nВыбери композицию:", markup);
     }
 
+
     /**
      * Показывает информацию об исполнителе и кнопку его альбомов.
      */
     private void showArtistDetails(Long chatId, String artistId) {
         try {
             Artist artist = musicService.getArtist(artistId);
+            artistNamesById.put(artistId, artist.getName());
 
             StringBuilder text = new StringBuilder();
             text.append("🎤 ").append(artist.getName()).append("\n\n");
@@ -324,6 +421,7 @@ public class MusicBot extends TelegramLongPollingBot {
     /**
      * Загружает альбомы выбранного исполнителя.
      */
+
     private void showArtistAlbums(Long chatId, String artistId) {
         try {
             List<Album> albums = musicService.getArtistAlbums(artistId);
@@ -333,12 +431,35 @@ public class MusicBot extends TelegramLongPollingBot {
                 return;
             }
 
-            sendAlbumResults(chatId, albums);
+            String artistName = artistNamesById.get(artistId);
+
+            // Добавляем имя исполнителя к альбомам,
+            // если MusicBrainz не вернул его самостоятельно.
+            List<Album> updatedAlbums = new ArrayList<>();
+
+            for (Album album : albums) {
+                String name = album.getArtistName() != null
+                        ? album.getArtistName()
+                        : artistName;
+
+                updatedAlbums.add(new Album(
+                        album.getId(),
+                        album.getReleaseId(),
+                        album.getTitle(),
+                        artistId,
+                        name,
+                        album.getReleaseYear(),
+                        album.getTracks()
+                ));
+            }
+
+            sendAlbumResults(chatId, updatedAlbums);
 
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
         }
     }
+
 
     /**
      * Показывает альбом и список его композиций.
@@ -350,7 +471,13 @@ public class MusicBot extends TelegramLongPollingBot {
             StringBuilder text = new StringBuilder();
             text.append("💿 ").append(album.getTitle()).append("\n\n");
 
-            appendField(text, "Исполнитель", album.getArtistName());
+            String artistName = album.getArtistName();
+
+            if (artistName == null) {
+                artistName = albumArtistNamesById.get(albumId);
+            }
+
+            appendField(text, "Исполнитель", artistName);
             appendField(text, "Год выпуска",
                     album.getReleaseYear() == null
                             ? null : album.getReleaseYear().toString());
@@ -432,6 +559,12 @@ public class MusicBot extends TelegramLongPollingBot {
             } else if (data.startsWith("artist:")) {
                 showArtistDetails(chatId,
                         data.substring("artist:".length()));
+
+            } else if (data.startsWith("albumPage:")) {
+                int page = Integer.parseInt(
+                        data.substring("albumPage:".length())
+                );
+                showAlbumPage(chatId, page);
 
             } else if (data.startsWith("album:")) {
                 showAlbumDetails(chatId,
