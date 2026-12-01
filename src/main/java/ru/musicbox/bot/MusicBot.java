@@ -25,7 +25,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Получает обновления Telegram и отвечает пользователям.
@@ -126,8 +125,7 @@ public class MusicBot extends TelegramLongPollingBot {
                     + " песен.", true);
 
         } else if (text.equals("❤️ Любимые исполнители")) {
-            send(chatId, "В избранном исполнителей: "
-                    + user.getFavoriteArtistIds().size(), true);
+            showFavoriteArtists(chatId, telegramId);
 
         } else if (text.equals("⬅️ Главное меню")) {
             clearWaitingStates(telegramId);
@@ -384,7 +382,7 @@ public class MusicBot extends TelegramLongPollingBot {
     /**
      * Показывает информацию об исполнителе и кнопку его альбомов.
      */
-    private void showArtistDetails(Long chatId, String artistId) {
+    private void showArtistDetails(Long chatId, Long telegramId, String artistId) {
         try {
             Artist artist = musicService.getArtist(artistId);
             artistNamesById.put(artistId, artist.getName());
@@ -406,12 +404,85 @@ public class MusicBot extends TelegramLongPollingBot {
             }
 
             InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
-            markup.setKeyboard(List.of(
-                    createButtonRow("💿 Альбомы исполнителя",
-                            "artistAlbums:" + artistId)
+
+            String favoriteButtonText = userService.isFavoriteArtist(
+                    telegramId, artistId)
+                    ? "💔 Удалить из любимых"
+                    : "❤️ Добавить в любимые";
+
+            List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+
+            rows.add(createButtonRow(
+                    favoriteButtonText,
+                    "favoriteArtist:" + artistId
             ));
 
+            rows.add(createButtonRow(
+                    "💿 Альбомы исполнителя",
+                    "artistAlbums:" + artistId
+            ));
+
+            markup.setKeyboard(rows);
+
             sendWithInlineKeyboard(chatId, text.toString(), markup);
+
+        } catch (IOException | InterruptedException exception) {
+            handleApiError(chatId, exception);
+        }
+    }
+
+
+    /**
+     * Добавляет исполнителя в избранное или удаляет его оттуда.
+     */
+    private void toggleFavoriteArtist(Long chatId, Long telegramId,
+                                      String artistId) {
+
+        if (userService.isFavoriteArtist(telegramId, artistId)) {
+            userService.removeFavoriteArtist(telegramId, artistId);
+            send(chatId, "Исполнитель удалён из любимых 💔", false);
+        } else {
+            userService.addFavoriteArtist(telegramId, artistId);
+            send(chatId, "Исполнитель добавлен в любимые ❤️", false);
+        }
+
+        showArtistDetails(chatId, telegramId, artistId);
+    }
+
+    /**
+     * Показывает список любимых исполнителей пользователя.
+     */
+    private void showFavoriteArtists(Long chatId, Long telegramId) {
+        Set<String> artistIds = userService.getFavoriteArtistIds(telegramId);
+
+        if (artistIds.isEmpty()) {
+            send(chatId, "У тебя пока нет любимых исполнителей ❤️\n"
+                    + "Найди исполнителя и добавь его в избранное!", true);
+            return;
+        }
+
+        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+
+        try {
+            for (String artistId : artistIds) {
+                Artist artist = musicService.getArtist(artistId);
+
+                artistNamesById.put(artistId, artist.getName());
+
+                rows.add(createButtonRow(
+                        artist.getName(),
+                        "artist:" + artistId
+                ));
+            }
+
+            markup.setKeyboard(rows);
+
+            sendWithInlineKeyboard(
+                    chatId,
+                    "❤️ Твои любимые исполнители:",
+                    markup
+            );
 
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
@@ -552,13 +623,23 @@ public class MusicBot extends TelegramLongPollingBot {
                 return;
             }
 
-            if (data.startsWith("artistAlbums:")) {
+            if (data.startsWith("favoriteArtist:")) {
+                toggleFavoriteArtist(
+                        chatId,
+                        callback.getFrom().getId(),
+                        data.substring("favoriteArtist:".length())
+                );
+
+            } else if (data.startsWith("artistAlbums:")) {
                 showArtistAlbums(chatId,
                         data.substring("artistAlbums:".length()));
 
             } else if (data.startsWith("artist:")) {
-                showArtistDetails(chatId,
-                        data.substring("artist:".length()));
+                showArtistDetails(
+                        chatId,
+                        callback.getFrom().getId(),
+                        data.substring("artist:".length())
+                );
 
             } else if (data.startsWith("albumPage:")) {
                 int page = Integer.parseInt(
