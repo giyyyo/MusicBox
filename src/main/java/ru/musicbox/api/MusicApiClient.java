@@ -1,3 +1,4 @@
+
 package ru.musicbox.api;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -17,8 +18,15 @@ import java.time.Duration;
  */
 @Component
 public class MusicApiClient {
+
     private final HttpClient httpClient;
     private final String baseUrl;
+
+    // Время последнего запроса.
+    private long lastRequestTime = 0;
+
+    // Минимальный интервал между запросами — 1,1 секунды.
+    private static final long REQUEST_INTERVAL = 1100;
 
     public MusicApiClient(@Value("${musicbrainz.baseUrl}") String baseUrl) {
         this.baseUrl = baseUrl;
@@ -53,7 +61,22 @@ public class MusicApiClient {
         return get("/recording/" + encode(id) + "?fmt=json&inc=artists+releases");
     }
 
-    private String get(String path) throws IOException, InterruptedException {
+    /**
+     * Выполняет GET-запрос с ограничением частоты обращений.
+     */
+    private synchronized String get(String path)
+            throws IOException, InterruptedException {
+
+        long currentTime = System.currentTimeMillis();
+        long elapsedTime = currentTime - lastRequestTime;
+        long waitTime = REQUEST_INTERVAL - elapsedTime;
+
+        if (waitTime > 0) {
+            Thread.sleep(waitTime);
+        }
+
+        lastRequestTime = System.currentTimeMillis();
+
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + path))
                 .timeout(Duration.ofSeconds(20))
@@ -65,12 +88,29 @@ public class MusicApiClient {
         HttpResponse<String> response = httpClient.send(
                 request, HttpResponse.BodyHandlers.ofString());
 
-        if (response.statusCode() == 503) {
-            throw new IOException("MusicBrainz временно ограничил запросы. Попробуйте позже.");
+        int statusCode = response.statusCode();
+
+        if (statusCode == 429) {
+            throw new IOException(
+                    "MusicBrainz ограничил частоту запросов (HTTP 429). Попробуйте позже."
+            );
         }
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            throw new IOException("MusicBrainz вернул HTTP " + response.statusCode());
+
+        if (statusCode == 503) {
+            throw new IOException(
+                    "MusicBrainz временно недоступен или ограничил запросы (HTTP 503)."
+            );
         }
+
+        if (statusCode < 200 || statusCode >= 300) {
+            throw new IOException(
+                    "MusicBrainz вернул HTTP " + statusCode
+                            + ". Ответ сервера: "
+                            + response.body().substring(
+                            0, Math.min(response.body().length(), 300))
+            );
+        }
+
         return response.body();
     }
 
