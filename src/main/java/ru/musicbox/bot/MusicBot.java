@@ -185,7 +185,7 @@ public class MusicBot extends TelegramLongPollingBot {
             List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
             for (Artist artist : artists) {
-                rows.add(createButtonRow(
+                rows.add(keyboardFactory.inlineButtonRow(
                         artist.getName(),
                         "artist:" + artist.getId()
                 ));
@@ -261,7 +261,7 @@ public class MusicBot extends TelegramLongPollingBot {
                     title += " — " + track.getArtistName();
                 }
 
-                rows.add(createButtonRow(
+                rows.add(keyboardFactory.inlineButtonRow(
                         title,
                         "track:" + track.getId()
                 ));
@@ -334,7 +334,7 @@ public class MusicBot extends TelegramLongPollingBot {
                 albumArtistNamesById.put(album.getId(), artistName);
             }
 
-            rows.add(createButtonRow(
+            rows.add(keyboardFactory.inlineButtonRow(
                     title,
                     "album:" + album.getId()
             ));
@@ -405,12 +405,12 @@ public class MusicBot extends TelegramLongPollingBot {
 
             List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
-            rows.add(createButtonRow(
+            rows.add(keyboardFactory.inlineButtonRow(
                     favoriteButtonText,
                     "favoriteArtist:" + artistId
             ));
 
-            rows.add(createButtonRow(
+            rows.add(keyboardFactory.inlineButtonRow(
                     "💿 Альбомы исполнителя",
                     "artistAlbums:" + artistId
             ));
@@ -463,7 +463,7 @@ public class MusicBot extends TelegramLongPollingBot {
 
                 artistNamesById.put(artistId, artist.getName());
 
-                rows.add(createButtonRow(
+                rows.add(keyboardFactory.inlineButtonRow(
                         artist.getName(),
                         "artist:" + artistId
                 ));
@@ -589,7 +589,7 @@ public class MusicBot extends TelegramLongPollingBot {
                         title += " — " + album.getArtistName();
                     }
 
-                    rows.add(createButtonRow(
+                    rows.add(keyboardFactory.inlineButtonRow(
                             "💿 " + title,
                             "album:" + albumId
                     ));
@@ -608,7 +608,7 @@ public class MusicBot extends TelegramLongPollingBot {
                         title += " — " + track.getArtistName();
                     }
 
-                    rows.add(createButtonRow(
+                    rows.add(keyboardFactory.inlineButtonRow(
                             "🎵 " + title,
                             "track:" + trackId
                     ));
@@ -676,13 +676,13 @@ public class MusicBot extends TelegramLongPollingBot {
                     ? "💔 Удалить из коллекции"
                     : "❤️ Добавить в коллекцию";
 
-            rows.add(createButtonRow(
+            rows.add(keyboardFactory.inlineButtonRow(
                     saveButtonText,
                     "albumCollection:" + albumId
             ));
 
             for (Track track : tracks) {
-                rows.add(createButtonRow(
+                rows.add(keyboardFactory.inlineButtonRow(
                         track.getTitle(),
                         "track:" + track.getId()
                 ));
@@ -720,7 +720,7 @@ public class MusicBot extends TelegramLongPollingBot {
                     ? "💔 Удалить из коллекции"
                     : "❤️ Добавить в коллекцию";
 
-            rows.add(createButtonRow(
+            rows.add(keyboardFactory.inlineButtonRow(
                     saveButtonText,
                     "trackCollection:" + trackId
             ));
@@ -808,18 +808,6 @@ public class MusicBot extends TelegramLongPollingBot {
         } catch (TelegramApiException exception) {
             exception.printStackTrace();
         }
-    }
-
-    private List<InlineKeyboardButton> createButtonRow(
-            String title, String callbackData) {
-
-        InlineKeyboardButton button = new InlineKeyboardButton();
-        button.setText(title);
-        button.setCallbackData(callbackData);
-
-        List<InlineKeyboardButton> row = new ArrayList<>();
-        row.add(button);
-        return row;
     }
 
     private void appendField(StringBuilder text, String name, String value) {
