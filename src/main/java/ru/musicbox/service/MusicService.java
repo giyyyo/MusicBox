@@ -1,3 +1,4 @@
+
 package ru.musicbox.service;
 
 import org.springframework.stereotype.Service;
@@ -23,27 +24,63 @@ public class MusicService {
         this.parser = parser;
     }
 
-    public List<Artist> searchArtists(String query) throws IOException, InterruptedException {
+    public List<Artist> searchArtists(String query)
+            throws IOException, InterruptedException {
         return parser.parseArtists(apiClient.searchArtists(query));
     }
 
-    public List<Album> searchAlbums(String query) throws IOException, InterruptedException {
+    public List<Album> searchAlbums(String query)
+            throws IOException, InterruptedException {
         return parser.parseAlbums(apiClient.searchAlbums(query));
     }
 
-    public List<Track> searchTracks(String query) throws IOException, InterruptedException {
+    public List<Track> searchTracks(String query)
+            throws IOException, InterruptedException {
         return parser.parseTracks(apiClient.searchTracks(query));
     }
 
-    public Artist getArtist(String id) throws IOException, InterruptedException {
+    public Artist getArtist(String id)
+            throws IOException, InterruptedException {
         return parser.parseArtist(apiClient.getArtist(id));
     }
 
-    public Album getAlbum(String id) throws IOException, InterruptedException {
-        return parser.parseAlbum(apiClient.getReleaseGroup(id));
+    /**
+     * Получает альбомы конкретного исполнителя.
+     */
+    public List<Album> getArtistAlbums(String artistId)
+            throws IOException, InterruptedException {
+        return parser.parseAlbums(apiClient.getArtistAlbums(artistId));
     }
 
-    public Track getTrack(String id) throws IOException, InterruptedException {
+    /**
+     * Получает альбом и загружает список его композиций.
+     */
+    public Album getAlbum(String id)
+            throws IOException, InterruptedException {
+
+        Album album = parser.parseAlbum(apiClient.getReleaseGroup(id));
+
+        if (album.getReleaseId() == null) {
+            return album;
+        }
+
+        List<Track> tracks = parser.parseReleaseTracks(
+                apiClient.getRelease(album.getReleaseId())
+        );
+
+        return new Album(
+                album.getId(),
+                album.getReleaseId(),
+                album.getTitle(),
+                album.getArtistId(),
+                album.getArtistName(),
+                album.getReleaseYear(),
+                tracks
+        );
+    }
+
+    public Track getTrack(String id)
+            throws IOException, InterruptedException {
         return parser.parseTrack(apiClient.getRecording(id));
     }
 }
