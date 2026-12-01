@@ -25,8 +25,4 @@ public class InMemoryUserRepository implements UserRepository {
         return user;
     }
 
-    @Override
-    public boolean existsById(Long telegramId) {
-        return users.containsKey(telegramId);
-    }
 }
