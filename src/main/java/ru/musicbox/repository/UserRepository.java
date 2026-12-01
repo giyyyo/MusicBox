@@ -10,5 +10,4 @@ import java.util.Optional;
 public interface UserRepository {
     Optional<User> findById(Long telegramId);
     User save(User user);
-    boolean existsById(Long telegramId);
 }
