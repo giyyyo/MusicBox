@@ -118,11 +118,7 @@ public class MusicBot extends TelegramLongPollingBot {
             send(chatId, "Что будем искать?", false, true);
 
         } else if (text.equals("📚 Моя коллекция")) {
-            send(chatId, "В коллекции пока "
-                    + user.getCollection().getAlbumIds().size()
-                    + " альбомов и "
-                    + user.getCollection().getTrackIds().size()
-                    + " песен.", true);
+            showMyCollection(chatId, telegramId);
 
         } else if (text.equals("❤️ Любимые исполнители")) {
             showFavoriteArtists(chatId, telegramId);
@@ -531,11 +527,126 @@ public class MusicBot extends TelegramLongPollingBot {
         }
     }
 
+    /**
+     * Добавляет альбом в коллекцию или удаляет его оттуда.
+     */
+    private void toggleSavedAlbum(Long chatId, Long telegramId,
+                                  String albumId) {
+
+        if (userService.isAlbumSaved(telegramId, albumId)) {
+            userService.removeAlbum(telegramId, albumId);
+            send(chatId, "Альбом удалён из коллекции 💔", false);
+        } else {
+            userService.addAlbum(telegramId, albumId);
+            send(chatId, "Альбом добавлен в коллекцию ❤️", false);
+        }
+
+        showAlbumDetails(chatId, telegramId, albumId);
+    }
+
+    /**
+     * Добавляет песню в коллекцию или удаляет её оттуда.
+     */
+    private void toggleSavedTrack(Long chatId, Long telegramId,
+                                  String trackId) {
+
+        if (userService.isTrackSaved(telegramId, trackId)) {
+            userService.removeTrack(telegramId, trackId);
+            send(chatId, "Песня удалена из коллекции 💔", false);
+        } else {
+            userService.addTrack(telegramId, trackId);
+            send(chatId, "Песня добавлена в коллекцию ❤️", false);
+        }
+
+        showTrackDetails(chatId, telegramId, trackId);
+    }
+
+    /**
+     * Показывает сохранённые альбомы и песни пользователя.
+     */
+
+    /**
+     * Показывает сохранённые альбомы и песни пользователя.
+     */
+    private void showMyCollection(Long chatId, Long telegramId) {
+        Set<String> albumIds = userService.getAlbumIds(telegramId);
+        Set<String> trackIds = userService.getTrackIds(telegramId);
+
+        if (albumIds.isEmpty() && trackIds.isEmpty()) {
+            send(chatId, "Твоя коллекция пока пуста 📚\n"
+                            + "Найди альбом или песню и добавь их сюда!",
+                    true);
+            return;
+        }
+
+        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+        StringBuilder text = new StringBuilder("📚 Твоя музыкальная коллекция:\n");
+
+        try {
+            if (!albumIds.isEmpty()) {
+                text.append("\n💿 Альбомы:");
+
+                for (String albumId : albumIds) {
+                    Album album = musicService.getAlbum(albumId);
+
+                    String title = album.getTitle();
+
+                    if (album.getArtistName() != null) {
+                        title += " — " + album.getArtistName();
+                    }
+
+                    rows.add(createButtonRow(
+                            "💿 " + title,
+                            "album:" + albumId
+                    ));
+                }
+            }
+
+            if (!trackIds.isEmpty()) {
+                text.append("\n\n🎵 Песни:");
+
+                for (String trackId : trackIds) {
+                    Track track = musicService.getTrack(trackId);
+
+                    String title = track.getTitle();
+
+                    if (track.getArtistName() != null) {
+                        title += " — " + track.getArtistName();
+                    }
+
+                    rows.add(createButtonRow(
+                            "🎵 " + title,
+                            "track:" + trackId
+                    ));
+                }
+            }
+
+            markup.setKeyboard(rows);
+
+            sendWithInlineKeyboard(
+                    chatId,
+                    text.toString(),
+                    markup
+            );
+
+        } catch (IOException | InterruptedException exception) {
+            handleApiError(chatId, exception);
+        }
+    }
+
+
+
 
     /**
      * Показывает альбом и список его композиций.
      */
-    private void showAlbumDetails(Long chatId, String albumId) {
+
+    /**
+     * Показывает альбом и список его композиций.
+     */
+    private void showAlbumDetails(Long chatId, Long telegramId,
+                                  String albumId) {
         try {
             Album album = musicService.getAlbum(albumId);
 
@@ -557,21 +668,31 @@ public class MusicBot extends TelegramLongPollingBot {
 
             if (tracks.isEmpty()) {
                 text.append("\nСписок композиций пока недоступен.");
-                send(chatId, text.toString(), false);
-                return;
-            }
+            } else {
+                text.append("\n🎵 Композиции:");
 
-            text.append("\n🎵 Композиции:");
+                for (int i = 0; i < tracks.size(); i++) {
+                    Track track = tracks.get(i);
+
+                    text.append("\n").append(i + 1).append(". ")
+                            .append(track.getTitle());
+                }
+            }
 
             InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
             List<List<InlineKeyboardButton>> rows = new ArrayList<>();
 
-            for (int i = 0; i < tracks.size(); i++) {
-                Track track = tracks.get(i);
+            String saveButtonText = userService.isAlbumSaved(
+                    telegramId, albumId)
+                    ? "💔 Удалить из коллекции"
+                    : "❤️ Добавить в коллекцию";
 
-                text.append("\n").append(i + 1).append(". ")
-                        .append(track.getTitle());
+            rows.add(createButtonRow(
+                    saveButtonText,
+                    "albumCollection:" + albumId
+            ));
 
+            for (Track track : tracks) {
                 rows.add(createButtonRow(
                         track.getTitle(),
                         "track:" + track.getId()
@@ -586,10 +707,16 @@ public class MusicBot extends TelegramLongPollingBot {
         }
     }
 
+
     /**
      * Показывает подробную информацию о песне.
      */
-    private void showTrackDetails(Long chatId, String trackId) {
+
+    /**
+     * Показывает подробную информацию о песне.
+     */
+    private void showTrackDetails(Long chatId, Long telegramId,
+                                  String trackId) {
         try {
             Track track = musicService.getTrack(trackId);
 
@@ -600,12 +727,28 @@ public class MusicBot extends TelegramLongPollingBot {
             appendField(text, "Альбом", track.getAlbumName());
             appendField(text, "Длительность", track.getFormattedDuration());
 
-            send(chatId, text.toString(), false);
+            InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+            List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+
+            String saveButtonText = userService.isTrackSaved(
+                    telegramId, trackId)
+                    ? "💔 Удалить из коллекции"
+                    : "❤️ Добавить в коллекцию";
+
+            rows.add(createButtonRow(
+                    saveButtonText,
+                    "trackCollection:" + trackId
+            ));
+
+            markup.setKeyboard(rows);
+
+            sendWithInlineKeyboard(chatId, text.toString(), markup);
 
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
         }
     }
+
 
     /**
      * Обрабатывает нажатия на inline-кнопки.
@@ -623,11 +766,26 @@ public class MusicBot extends TelegramLongPollingBot {
                 return;
             }
 
+
             if (data.startsWith("favoriteArtist:")) {
                 toggleFavoriteArtist(
                         chatId,
                         callback.getFrom().getId(),
                         data.substring("favoriteArtist:".length())
+                );
+
+            } else if (data.startsWith("albumCollection:")) {
+                toggleSavedAlbum(
+                        chatId,
+                        callback.getFrom().getId(),
+                        data.substring("albumCollection:".length())
+                );
+
+            } else if (data.startsWith("trackCollection:")) {
+                toggleSavedTrack(
+                        chatId,
+                        callback.getFrom().getId(),
+                        data.substring("trackCollection:".length())
                 );
 
             } else if (data.startsWith("artistAlbums:")) {
@@ -648,12 +806,18 @@ public class MusicBot extends TelegramLongPollingBot {
                 showAlbumPage(chatId, page);
 
             } else if (data.startsWith("album:")) {
-                showAlbumDetails(chatId,
-                        data.substring("album:".length()));
+                showAlbumDetails(
+                        chatId,
+                        callback.getFrom().getId(),
+                        data.substring("album:".length())
+                );
 
             } else if (data.startsWith("track:")) {
-                showTrackDetails(chatId,
-                        data.substring("track:".length()));
+                showTrackDetails(
+                        chatId,
+                        callback.getFrom().getId(),
+                        data.substring("track:".length())
+                );
             }
 
         } catch (TelegramApiException exception) {
