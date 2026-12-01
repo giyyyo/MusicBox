@@ -828,20 +828,7 @@ public class MusicBot extends TelegramLongPollingBot {
     }
 
     private void send(Long chatId, String text, boolean mainMenu) {
-        SendMessage message = new SendMessage();
-        message.setChatId(chatId.toString());
-        message.setText(text);
-
-        if (mainMenu) {
-            message.setReplyMarkup(keyboardFactory.mainMenu());
-        }
-
-        try {
-            execute(message);
-        } catch (TelegramApiException exception) {
-            throw new IllegalStateException(
-                    "Не удалось отправить сообщение в Telegram", exception);
-        }
+        send(chatId, text, mainMenu, false);
     }
 
     private void send(Long chatId, String text, boolean mainMenu,
