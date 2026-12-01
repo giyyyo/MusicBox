@@ -15,16 +15,15 @@ import ru.musicbox.keyboard.KeyboardFactory;
 import ru.musicbox.model.Album;
 import ru.musicbox.model.Artist;
 import ru.musicbox.model.Track;
-import ru.musicbox.model.User;
 import ru.musicbox.service.MusicService;
 import ru.musicbox.service.UserService;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.Map;
 
 /**
  * Получает обновления Telegram и отвечает пользователям.
@@ -99,7 +98,7 @@ public class MusicBot extends TelegramLongPollingBot {
         String username = update.getMessage().getFrom().getUserName();
         String text = update.getMessage().getText().trim();
 
-        User user = userService.getOrCreate(telegramId, username);
+        userService.getOrCreate(telegramId, username);
 
         if (text.equals("/start")) {
             clearWaitingStates(telegramId);
@@ -182,7 +181,23 @@ public class MusicBot extends TelegramLongPollingBot {
                 return;
             }
 
-            sendArtistResults(chatId, artists);
+            InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+            List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+
+            for (Artist artist : artists) {
+                rows.add(createButtonRow(
+                        artist.getName(),
+                        "artist:" + artist.getId()
+                ));
+            }
+
+            markup.setKeyboard(rows);
+
+            sendWithInlineKeyboard(
+                    chatId,
+                    "Вот что удалось найти 🎧\nВыбери исполнителя:",
+                    markup
+            );
 
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
@@ -236,29 +251,34 @@ public class MusicBot extends TelegramLongPollingBot {
                 return;
             }
 
-            sendTrackResults(chatId, tracks);
+            InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+            List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+
+            for (Track track : tracks) {
+                String title = track.getTitle();
+
+                if (track.getArtistName() != null) {
+                    title += " — " + track.getArtistName();
+                }
+
+                rows.add(createButtonRow(
+                        title,
+                        "track:" + track.getId()
+                ));
+            }
+
+            markup.setKeyboard(rows);
+
+            sendWithInlineKeyboard(
+                    chatId,
+                    "Найденные песни 🎵\nВыбери композицию:",
+                    markup
+            );
 
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
         }
     }
-
-    private void sendArtistResults(Long chatId, List<Artist> artists) {
-        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
-        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
-
-        for (Artist artist : artists) {
-            rows.add(createButtonRow(
-                    artist.getName(),
-                    "artist:" + artist.getId()
-            ));
-        }
-
-        markup.setKeyboard(rows);
-        sendWithInlineKeyboard(chatId,
-                "Вот что удалось найти 🎧\nВыбери исполнителя:", markup);
-    }
-
 
     private void sendAlbumResults(Long chatId, List<Album> albums) {
         albumSearchResults.put(chatId, albums);
@@ -350,29 +370,6 @@ public class MusicBot extends TelegramLongPollingBot {
         sendWithInlineKeyboard(chatId, text, markup);
     }
 
-
-
-    private void sendTrackResults(Long chatId, List<Track> tracks) {
-        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
-        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
-
-        for (Track track : tracks) {
-            String title = track.getTitle();
-
-            if (track.getArtistName() != null) {
-                title += " — " + track.getArtistName();
-            }
-
-            rows.add(createButtonRow(
-                    title,
-                    "track:" + track.getId()
-            ));
-        }
-
-        markup.setKeyboard(rows);
-        sendWithInlineKeyboard(chatId,
-                "Найденные песни 🎵\nВыбери композицию:", markup);
-    }
 
 
     /**
@@ -564,10 +561,6 @@ public class MusicBot extends TelegramLongPollingBot {
     /**
      * Показывает сохранённые альбомы и песни пользователя.
      */
-
-    /**
-     * Показывает сохранённые альбомы и песни пользователя.
-     */
     private void showMyCollection(Long chatId, Long telegramId) {
         Set<String> albumIds = userService.getAlbumIds(telegramId);
         Set<String> trackIds = userService.getTrackIds(telegramId);
@@ -641,10 +634,6 @@ public class MusicBot extends TelegramLongPollingBot {
     /**
      * Показывает альбом и список его композиций.
      */
-
-    /**
-     * Показывает альбом и список его композиций.
-     */
     private void showAlbumDetails(Long chatId, Long telegramId,
                                   String albumId) {
         try {
@@ -707,10 +696,6 @@ public class MusicBot extends TelegramLongPollingBot {
         }
     }
 
-
-    /**
-     * Показывает подробную информацию о песне.
-     */
 
     /**
      * Показывает подробную информацию о песне.
