@@ -37,7 +37,6 @@ public class MusicParser {
                     string(item, "country"),
                     nestedString(item, "life-span", "begin"),
                     nestedString(item, "life-span", "end"),
-                    new ArrayList<>(),
                     new ArrayList<>()
             ));
         }
@@ -145,8 +144,7 @@ public class MusicParser {
                 string(item, "country"),
                 nestedString(item, "life-span", "begin"),
                 nestedString(item, "life-span", "end"),
-                parseGenres(item),
-                new ArrayList<>()
+                parseGenres(item)
         );
     }
 
