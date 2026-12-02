@@ -45,6 +45,9 @@ public class MusicBot extends TelegramLongPollingBot {
     // Сохранённые результаты поиска альбомов для каждого чата.
     private final Map<Long, List<Album>> albumSearchResults =
             new ConcurrentHashMap<>();
+    // Поисковые запросы исполнителей для переключения страниц.
+    private final Map<Long, String> artistSearchQueries =
+            new ConcurrentHashMap<>();
     // Имена исполнителей по их ID.
     private final Map<String, String> artistNamesById =
             new ConcurrentHashMap<>();
@@ -53,8 +56,9 @@ public class MusicBot extends TelegramLongPollingBot {
     private final Map<String, String> albumArtistNamesById =
             new ConcurrentHashMap<>();
 
-    // Количество альбомов на одной странице.
+    // Количество элементов на одной странице поиска.
     private static final int ALBUMS_PER_PAGE = 10;
+    private static final int ARTISTS_PER_PAGE = 10;
 
     public MusicBot(@Value("${telegram.botName}") String botName,
                     @Value("${telegram.token}") String token,
@@ -162,7 +166,7 @@ public class MusicBot extends TelegramLongPollingBot {
     }
 
     /**
-     * Ищет исполнителей.
+     * Начинает поиск исполнителей.
      */
     private void searchArtists(Long chatId, Long telegramId, String query) {
         if (query.isBlank()) {
@@ -171,13 +175,24 @@ public class MusicBot extends TelegramLongPollingBot {
         }
 
         waitingForArtistQuery.remove(telegramId);
+        artistSearchQueries.put(chatId, query);
+        showArtistPage(chatId, query, 0);
+    }
+
+    /**
+     * Показывает страницу результатов поиска исполнителей.
+     */
+    private void showArtistPage(Long chatId, String query, int page) {
         send(chatId, "Ищу исполнителей... 🔎", false);
 
         try {
-            List<Artist> artists = musicService.searchArtists(query);
+            List<Artist> artists = musicService.searchArtists(
+                    query, page * ARTISTS_PER_PAGE);
 
             if (artists.isEmpty()) {
-                send(chatId, "По запросу «" + query + "» ничего не найдено.", true);
+                send(chatId, page == 0
+                        ? "По запросу «" + query + "» ничего не найдено."
+                        : "Больше исполнителей не найдено.", true);
                 return;
             }
 
@@ -191,11 +206,33 @@ public class MusicBot extends TelegramLongPollingBot {
                 ));
             }
 
+            if (page > 0 || artists.size() == ARTISTS_PER_PAGE) {
+                List<InlineKeyboardButton> navigationRow = new ArrayList<>();
+
+                if (page > 0) {
+                    navigationRow.addAll(keyboardFactory.inlineButtonRow(
+                            "⬅️ Назад",
+                            "artistPage:" + (page - 1)
+                    ));
+                }
+
+                if (artists.size() == ARTISTS_PER_PAGE) {
+                    navigationRow.addAll(keyboardFactory.inlineButtonRow(
+                            "Далее ➡️",
+                            "artistPage:" + (page + 1)
+                    ));
+                }
+
+                rows.add(navigationRow);
+            }
+
             markup.setKeyboard(rows);
 
             sendWithInlineKeyboard(
                     chatId,
-                    "Вот что удалось найти 🎧\nВыбери исполнителя:",
+                    "Найденные исполнители 🎤\n"
+                            + "Страница " + (page + 1)
+                            + "\nВыбери исполнителя:",
                     markup
             );
 
@@ -780,6 +817,16 @@ public class MusicBot extends TelegramLongPollingBot {
             } else if (data.startsWith("artistAlbums:")) {
                 showArtistAlbums(chatId,
                         data.substring("artistAlbums:".length()));
+
+            } else if (data.startsWith("artistPage:")) {
+                String query = artistSearchQueries.get(chatId);
+
+                if (query != null) {
+                    int page = Integer.parseInt(
+                            data.substring("artistPage:".length())
+                    );
+                    showArtistPage(chatId, query, page);
+                }
 
             } else if (data.startsWith("artist:")) {
                 showArtistDetails(
