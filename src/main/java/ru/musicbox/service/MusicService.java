@@ -24,9 +24,9 @@ public class MusicService {
         this.parser = parser;
     }
 
-    public List<Artist> searchArtists(String query, int offset)
+    public List<Artist> searchArtists(String query)
             throws IOException, InterruptedException {
-        return parser.parseArtists(apiClient.searchArtists(query, offset));
+        return parser.parseArtists(apiClient.searchArtists(query));
     }
 
     public List<Album> searchAlbums(String query)
