@@ -36,7 +36,7 @@ public class MusicApiClient {
     }
 
     public String searchArtists(String query) throws IOException, InterruptedException {
-        return get("/artist/?query=" + encode("artist:" + query) + "&fmt=json&limit=10");
+        return get("/artist/?query=" + encode("artist:" + query) + "&fmt=json&limit=20");
     }
 
     public String searchAlbums(String query) throws IOException, InterruptedException {
