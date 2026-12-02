@@ -42,6 +42,9 @@ public class MusicBot extends TelegramLongPollingBot {
 
     private final Set<Long> waitingForAlbumQuery = ConcurrentHashMap.newKeySet();
     private final Set<Long> waitingForTrackQuery = ConcurrentHashMap.newKeySet();
+    // Сохранённые результаты поиска исполнителей для каждого чата.
+    private final Map<Long, List<Artist>> artistSearchResults =
+            new ConcurrentHashMap<>();
     // Сохранённые результаты поиска альбомов для каждого чата.
     private final Map<Long, List<Album>> albumSearchResults =
             new ConcurrentHashMap<>();
@@ -53,7 +56,8 @@ public class MusicBot extends TelegramLongPollingBot {
     private final Map<String, String> albumArtistNamesById =
             new ConcurrentHashMap<>();
 
-    // Количество альбомов на одной странице.
+    // Количество исполнителей и альбомов на одной странице.
+    private static final int ARTISTS_PER_PAGE = 10;
     private static final int ALBUMS_PER_PAGE = 10;
 
     public MusicBot(@Value("${telegram.botName}") String botName,
@@ -181,23 +185,7 @@ public class MusicBot extends TelegramLongPollingBot {
                 return;
             }
 
-            InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
-            List<List<InlineKeyboardButton>> rows = new ArrayList<>();
-
-            for (Artist artist : artists) {
-                rows.add(keyboardFactory.inlineButtonRow(
-                        artist.getName(),
-                        "artist:" + artist.getId()
-                ));
-            }
-
-            markup.setKeyboard(rows);
-
-            sendWithInlineKeyboard(
-                    chatId,
-                    "Вот что удалось найти 🎧\nВыбери исполнителя:",
-                    markup
-            );
+            sendArtistResults(chatId, artists);
 
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
@@ -278,6 +266,74 @@ public class MusicBot extends TelegramLongPollingBot {
         } catch (IOException | InterruptedException exception) {
             handleApiError(chatId, exception);
         }
+    }
+
+    private void sendArtistResults(Long chatId, List<Artist> artists) {
+        artistSearchResults.put(chatId, artists);
+        showArtistPage(chatId, 0);
+    }
+
+    /**
+     * Показывает страницу со списком исполнителей.
+     */
+    private void showArtistPage(Long chatId, int page) {
+        List<Artist> artists = artistSearchResults.get(chatId);
+
+        if (artists == null || artists.isEmpty()) {
+            send(chatId, "Список исполнителей не найден. Попробуй выполнить поиск заново.", false);
+            return;
+        }
+
+        int totalPages = (int) Math.ceil(
+                (double) artists.size() / ARTISTS_PER_PAGE
+        );
+
+        if (page < 0 || page >= totalPages) {
+            return;
+        }
+
+        int start = page * ARTISTS_PER_PAGE;
+        int end = Math.min(start + ARTISTS_PER_PAGE, artists.size());
+
+        InlineKeyboardMarkup markup = new InlineKeyboardMarkup();
+        List<List<InlineKeyboardButton>> rows = new ArrayList<>();
+
+        for (int i = start; i < end; i++) {
+            Artist artist = artists.get(i);
+
+            rows.add(keyboardFactory.inlineButtonRow(
+                    artist.getName(),
+                    "artist:" + artist.getId()
+            ));
+        }
+
+        if (totalPages > 1) {
+            List<InlineKeyboardButton> navigationRow = new ArrayList<>();
+
+            if (page > 0) {
+                InlineKeyboardButton previous = new InlineKeyboardButton();
+                previous.setText("⬅️ Назад");
+                previous.setCallbackData("artistPage:" + (page - 1));
+                navigationRow.add(previous);
+            }
+
+            if (page < totalPages - 1) {
+                InlineKeyboardButton next = new InlineKeyboardButton();
+                next.setText("Далее ➡️");
+                next.setCallbackData("artistPage:" + (page + 1));
+                navigationRow.add(next);
+            }
+
+            rows.add(navigationRow);
+        }
+
+        markup.setKeyboard(rows);
+
+        String text = "Найденные исполнители 🎧\n"
+                + "Страница " + (page + 1) + " из " + totalPages
+                + "\nВыбери исполнителя:";
+
+        sendWithInlineKeyboard(chatId, text, markup);
     }
 
     private void sendAlbumResults(Long chatId, List<Album> albums) {
@@ -787,6 +843,12 @@ public class MusicBot extends TelegramLongPollingBot {
                         callback.getFrom().getId(),
                         data.substring("artist:".length())
                 );
+
+            } else if (data.startsWith("artistPage:")) {
+                int page = Integer.parseInt(
+                        data.substring("artistPage:".length())
+                );
+                showArtistPage(chatId, page);
 
             } else if (data.startsWith("albumPage:")) {
                 int page = Integer.parseInt(
